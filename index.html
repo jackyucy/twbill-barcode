@@ -133,9 +133,9 @@
     <div class="actions">
       <button class="btn primary" id="gen" type="button">產生條碼</button>
       <button class="btn" id="print" type="button">列印</button>
-      <button class="btn" id="clear" type="button">清除已存設定</button>
+      <button class="btn" id="clear" type="button">清空欄位</button>
     </div>
-    <p class="note" style="margin-bottom:0">客戶編號會存在這台裝置的瀏覽器裡（localStorage），方便下次直接用。</p>
+    <p class="note" style="margin-bottom:0">本頁<strong>不儲存任何資料</strong>：關閉或重新整理後欄位即清空，客戶編號請每次重新輸入。</p>
   </div>
 
   <div id="error" class="err noprint" hidden></div>
@@ -166,7 +166,6 @@
 <script>
 (function () {
   const $ = id => document.getElementById(id);
-  const STORAGE_KEY = 'ubot-barcode-profile';
   let mode = 'cust';
 
   function setMode(m) {
@@ -218,44 +217,14 @@
       $('b2').innerHTML = encodeCode39(result.seg2);
       $('b3').innerHTML = encodeCode39(result.seg3);
       $('result').hidden = false;
-
-      save();
     } catch (e) {
       showError(e.message);
     }
   }
 
-  function save() {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({
-        mode,
-        custId: $('custId').value.trim(),
-        seg2: $('seg2').value.trim(),
-        seg1: $('seg1').value.trim(),
-        closing: $('closing').value,
-        billYM: $('billYM').value.trim(),
-      }));
-    } catch (e) { /* 無痕模式等情況忽略 */ }
-  }
-
-  function load() {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return;
-      const d = JSON.parse(raw);
-      if (d.custId) $('custId').value = d.custId;
-      if (d.seg2) $('seg2').value = d.seg2;
-      if (d.seg1) $('seg1').value = d.seg1;
-      if (d.closing) $('closing').value = d.closing;
-      if (d.billYM) $('billYM').value = d.billYM;
-      if (d.mode) setMode(d.mode);
-    } catch (e) { /* 格式壞掉就當沒存過 */ }
-  }
-
   $('gen').onclick = generate;
   $('print').onclick = () => window.print();
   $('clear').onclick = () => {
-    localStorage.removeItem(STORAGE_KEY);
     ['custId', 'seg2', 'seg1', 'closing', 'billYM', 'amount'].forEach(id => $(id).value = '');
     $('derived').textContent = '';
     $('result').hidden = true;
@@ -267,7 +236,6 @@
     el.addEventListener('keydown', e => { if (e.key === 'Enter') generate(); });
   });
 
-  load();
 })();
 </script>
 </body>
