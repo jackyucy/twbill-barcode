@@ -122,6 +122,12 @@
   check('推算 繳款截止日', deriveDueDate('2026-05-19').payDeadline, '2026-06-03');
   check('推算 跨年（10月結帳）', deriveDueDate('2026-10-20').dueDate, '160204');
   check('推算 合法日期無警告', deriveDueDate('2026-05-19').warning, '');
+  // 春節例外：2026/02/19 結帳，推算為 150606，帳單實際為 150609（延後至下週一）
+  check('推算 1、2 月結帳給春節警告',
+    deriveDueDate('2026-02-19').warning === '' ? '無警告' : '有警告', '有警告');
+  check('推算 1 月結帳也給警告',
+    deriveDueDate('2026-01-19').warning === '' ? '無警告' : '有警告', '有警告');
+  check('推算 3 月結帳不給春節警告', deriveDueDate('2026-03-19').warning, '');
   check('推算 落在不存在日期時給警告',
     deriveDueDate('2025-11-15').warning === '' ? '無警告' : '有警告', '有警告');
   throws('結帳日格式錯誤應拋錯', () => deriveDueDate('2026/05/19'));

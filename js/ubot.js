@@ -137,6 +137,10 @@ function suggestDueMonth(billYM) {
  * 同一個結帳日推出三個不同的日（14/13/13），差異來自各月天數，佐證規則成立；
  * 且相鄰結帳日會推出不同期限（4/18→150803、4/20→150805），可見推算為精確命中。
  *
+ * 已知例外（農曆春節）：2026/02/19 結帳，本規則推出繳款截止 03/06（週五），
+ * 但帳單實際為 03/09（週一），代收期限 150609 而非 150606。延後幅度不規則，
+ * 故 1、2 月的結帳日一律回報警告，要求改為照抄帳單。
+ *
  * @param {string} closingDate 帳單結帳日，西元 YYYY-MM-DD
  * @returns {{dueDate: string, payDeadline: string, warning: string}}
  *          dueDate 為民國 YYMMDD；warning 非空時表示推算落在不存在的日期，請改照抄帳單
@@ -160,9 +164,14 @@ function deriveDueDate(closingDate) {
 
   // 檢查該日在目標月份是否存在（例如 11/30 + 3 個月 = 2/30 並不存在）
   const daysInMonth = new Date(Date.UTC(dueY, dueM, 0)).getUTCDate();
-  const warning = payD > daysInMonth
-    ? `推算出的 ${dueY}/${dueM}/${payD} 不存在（該月僅 ${daysInMonth} 天），銀行實際如何處理未知，請改照抄帳單第一段`
-    : '';
+  let warning = '';
+  if (payD > daysInMonth) {
+    warning = `推算出的 ${dueY}/${dueM}/${payD} 不存在（該月僅 ${daysInMonth} 天），銀行實際如何處理未知，請改照抄帳單第一段`;
+  } else if (mo === 1 || mo === 2) {
+    // 已知實例：2026/02/19 結帳（春節連假期間），推算繳款截止為 03/06（五），
+    // 帳單實際為 03/09（一），延後 3 天。延後幅度不規則，無法可靠推算。
+    warning = '結帳日落在農曆春節前後，繳款截止日可能不規則延後（已知有延後 3 天至下週一的實例），此推算很可能不準，請務必照抄帳單第一段';
+  }
 
   const rocYY = String(dueY - 1911).padStart(3, '0').slice(-2);
   const pad = n => String(n).padStart(2, '0');
