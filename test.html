@@ -159,11 +159,17 @@
   throws('TWQR 金額非整數應拋錯', () => buildTransferUri({ bankCode: '004', account: '1', amount: 1.5 }));
 
   // === TWQR 繳費（158/03）===
-  check('TWQR 華南信用卡費',
-    buildBillUri({ billerCode: '008A', account: '1234567890123456', amount: 1000 }),
+  // 繳費 QR 內容為 percent-encoded；解碼後應等於明文 TWQRP 串
+  check('TWQR 華南信用卡費（解碼後）',
+    decodeURIComponent(buildBillUri({ billerCode: '008A', account: '1234567890123456', amount: 1000 })),
     'TWQRP://華南銀行信用卡費/158/03/V1?D3=Ac98MPe0FDlt&D11=00,0080081000005803000100012800058003&D15=000&D1=100000&D7=1234567890123456');
-  check('TWQR 樂天（走華南通路）',
-    buildBillUri({ billerCode: '008B', account: '9519123456789012', amount: 500 }),
+  // 繳費 QR 必須是 percent-encoded 形式（與真實華南帳單一致；此處用佔位帳號，
+  // 不收錄真實銷帳編號）。驗證重點：輸出為編碼串、欄位結構正確。
+  check('TWQR 華南 輸出為 percent-encoded 位元組',
+    buildBillUri({ billerCode: '008A', account: '1234567890123456', amount: 1000 }),
+    'TWQRP%3A%2F%2F%E8%8F%AF%E5%8D%97%E9%8A%80%E8%A1%8C%E4%BF%A1%E7%94%A8%E5%8D%A1%E8%B2%BB%2F158%2F03%2FV1%3FD3%3DAc98MPe0FDlt%26D11%3D00%2C0080081000005803000100012800058003%26D15%3D000%26D1%3D100000%26D7%3D1234567890123456');
+  check('TWQR 樂天（解碼後）',
+    decodeURIComponent(buildBillUri({ billerCode: '008B', account: '9519123456789012', amount: 500 })),
     'TWQRP://華南銀行信用卡費/158/03/V1?D3=Ac98MPe0FDlt&D11=00,0080081000005803000100012800058003&D15=000&D1=50000&D7=9519123456789012');
   check('TWQR 永豐包成自家網址',
     buildBillUri({ billerCode: '807B', account: '123456', amount: 100 })

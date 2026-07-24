@@ -109,8 +109,10 @@ function buildTransferUri(p) {
 
 /**
  * 產生繳費 QR 的內容字串（信用卡費、電信費、水費等）。
+ * 回傳的是「要寫進 QR 的實際內容」（percent-encoded，與真實帳單一致），
+ * 若要顯示給人看可用 decodeURIComponent() 還原。
  * @param {object} p billerCode 機構代碼(如 008A), account 銷帳編號, amount 金額
- * @returns {string} TWQRP URI，或該機構專屬的 https 連結
+ * @returns {string} 要編入 QR 的字串（percent-encoded，或該機構專屬的 https 連結）
  */
 function buildBillUri(p) {
   const biller = TWQR_BILLERS.find(b => b.code === String(p.billerCode || '').trim());
@@ -123,7 +125,10 @@ function buildBillUri(p) {
 
   const uri = `TWQRP://${biller.name}/158/03/V1?${biller.partial}&D1=${amount}00&D7=${account}`;
 
-  // 部分機構的 QR 實際內容是包了自家網址的連結
+  // 繳費 QR 的內容為 percent-encoded 字串。
+  // 原因：URI 的 authority 含中文（如「華南銀行信用卡費」），依 URI 規範必須
+  // 編碼才合法。此與真實華南帳單掃描結果逐字相符。
+  // 部分機構的 QR 內容另外包了自家網址（掃到的仍是編碼後的 TWQRP 串接其後）。
   switch (biller.spec) {
     case 'Water':
       return `https://www.water.gov.tw/member_mobilesearch_act.aspx?${encodeURIComponent(uri)}`;
@@ -132,7 +137,7 @@ function buildBillUri(p) {
     case 'NHI':
       return `https://cloudicweb.nhi.gov.tw/nhiapp/PayBill/pay.aspx?billtype=02&billno=${account}&billamt=${amount}?${encodeURIComponent(uri)}`;
     default:
-      return uri;
+      return encodeURIComponent(uri);
   }
 }
 

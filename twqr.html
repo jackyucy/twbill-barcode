@@ -193,7 +193,8 @@
   function generate() {
     $('error').hidden = true;
     try {
-      const uri = mode === 'bill'
+      // payload 為實際寫入 QR 的內容（繳費為 percent-encoded，與真實帳單一致）
+      const payload = mode === 'bill'
         ? buildBillUri({
             billerCode: $('biller').value,
             account: $('billAcc').value,
@@ -206,8 +207,11 @@
             memo: $('trMemo').value,
           });
 
-      $('qr').innerHTML = qrToSvg(uri, { scale: 6, border: 4 });
-      $('uri').textContent = uri;
+      $('qr').innerHTML = qrToSvg(payload, { scale: 6, border: 4 });
+      // 顯示還原後的可讀內容；payload 若非編碼則原樣顯示
+      let readable = payload;
+      try { readable = decodeURIComponent(payload); } catch (e) { /* 保留原字串 */ }
+      $('uri').textContent = readable;
       $('result').hidden = false;
     } catch (e) {
       $('error').textContent = e.message;
