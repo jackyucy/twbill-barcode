@@ -108,20 +108,21 @@
       <input type="text" id="seg2" maxlength="16" placeholder="1234567890000000" autocomplete="off">
     </div>
 
-    <div class="row">
-      <div class="field">
-        <label for="billYM">帳單年月 <span class="hint">民國 YYMM</span></label>
-        <input type="text" id="billYM" inputmode="numeric" maxlength="4" placeholder="1408" autocomplete="off">
-      </div>
-      <div class="field">
-        <label for="dueDate">代收期限 <span class="hint">民國 YYMMDD</span></label>
-        <input type="text" id="dueDate" inputmode="numeric" maxlength="6" placeholder="自動帶入" autocomplete="off">
-      </div>
+    <div class="field">
+      <label for="seg1">第一段條碼 <span class="hint">9 碼，請照抄帳單上的第一段</span></label>
+      <input type="text" id="seg1" maxlength="9" placeholder="150903C72" autocomplete="off">
+      <p class="note" style="margin:6px 0 0">代收期限的日期無法推算（實例出現過 03、13、14 日），<strong>填錯會讓檢查碼算錯、條碼失效</strong>，務必照抄。</p>
     </div>
 
-    <div class="field">
-      <label for="amount">繳費金額 <span class="hint">新台幣元，整數</span></label>
-      <input type="number" id="amount" min="1" step="1" placeholder="20000" autocomplete="off">
+    <div class="row">
+      <div class="field">
+        <label for="billYM">帳單年月 <span class="hint">民國 YYMM，第三段前 4 碼</span></label>
+        <input type="text" id="billYM" inputmode="numeric" maxlength="4" placeholder="1505" autocomplete="off">
+      </div>
+      <div class="field">
+        <label for="amount">繳費金額 <span class="hint">新台幣元，整數</span></label>
+        <input type="number" id="amount" min="1" step="1" placeholder="20000" autocomplete="off">
+      </div>
     </div>
 
     <div class="actions">
@@ -173,12 +174,10 @@
   $('mode-cust').onclick = () => setMode('cust');
   $('mode-seg2').onclick = () => setMode('seg2');
 
-  // 帳單年月填好後，若代收期限還空著就自動建議一個
+  // 帳單年月填好後，提示代收期限大約落在哪個月（僅供對照，日期仍須照抄）
   $('billYM').addEventListener('input', () => {
-    if (!$('dueDate').value.trim()) {
-      const s = suggestDueDate($('billYM').value.trim());
-      if (s) $('dueDate').placeholder = s + '（自動）';
-    }
+    const m = suggestDueMonth($('billYM').value.trim());
+    $('seg1').placeholder = m ? m + 'DD C72（月份僅供參考）' : '150903C72';
   });
 
   function showError(msg) {
@@ -190,14 +189,11 @@
   function generate() {
     $('error').hidden = true;
     try {
-      const billYM = $('billYM').value.trim();
-      const dueDate = $('dueDate').value.trim() || suggestDueDate(billYM);
-
       const result = buildUbotBarcodes({
         custId: mode === 'cust' ? $('custId').value.trim() : '',
         seg2: mode === 'seg2' ? $('seg2').value.trim() : '',
-        dueDate,
-        billYM,
+        seg1: $('seg1').value.trim(),
+        billYM: $('billYM').value.trim(),
         amount: $('amount').value.trim(),
       });
 
@@ -221,6 +217,7 @@
         mode,
         custId: $('custId').value.trim(),
         seg2: $('seg2').value.trim(),
+        seg1: $('seg1').value.trim(),
         billYM: $('billYM').value.trim(),
       }));
     } catch (e) { /* 無痕模式等情況忽略 */ }
@@ -233,6 +230,7 @@
       const d = JSON.parse(raw);
       if (d.custId) $('custId').value = d.custId;
       if (d.seg2) $('seg2').value = d.seg2;
+      if (d.seg1) $('seg1').value = d.seg1;
       if (d.billYM) $('billYM').value = d.billYM;
       if (d.mode) setMode(d.mode);
     } catch (e) { /* 格式壞掉就當沒存過 */ }
@@ -242,7 +240,7 @@
   $('print').onclick = () => window.print();
   $('clear').onclick = () => {
     localStorage.removeItem(STORAGE_KEY);
-    ['custId', 'seg2', 'billYM', 'amount'].forEach(id => $(id).value = '');
+    ['custId', 'seg2', 'seg1', 'billYM', 'amount'].forEach(id => $(id).value = '');
     $('result').hidden = true;
     $('error').hidden = true;
   };

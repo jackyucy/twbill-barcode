@@ -60,14 +60,23 @@ function calcChecksum(seg1, seg2, seg3) {
  * @param {object} p
  * @param {string} p.custId   客戶編號 10 碼（與 seg2 擇一）
  * @param {string} p.seg2     直接指定第二段 16 碼（優先於 custId）
+ * @param {string} p.seg1     直接指定第一段 9 碼（優先於 dueDate）
  * @param {string} p.dueDate  代收期限 6 碼，民國 YYMMDD
  * @param {string} p.billYM   帳單年月 4 碼，民國 YYMM
  * @param {number|string} p.amount 金額（元，整數）
  * @returns {{seg1: string, seg2: string, seg3: string, checksum: string}}
  */
 function buildUbotBarcodes(p) {
-  const dueDate = String(p.dueDate || '').trim();
-  if (!/^\d{6}$/.test(dueDate)) throw new Error('代收期限需為 6 位數字（民國 YYMMDD）');
+  // 第一段：可直接給完整 9 碼（連同代收代號一起沿用帳單上的值），或只給 6 碼期限
+  let seg1;
+  if (p.seg1 && String(p.seg1).trim()) {
+    seg1 = String(p.seg1).trim().toUpperCase();
+    parseSeg1(seg1); // 格式驗證
+  } else {
+    const dueDate = String(p.dueDate || '').trim();
+    if (!/^\d{6}$/.test(dueDate)) throw new Error('代收期限需為 6 位數字（民國 YYMMDD）');
+    seg1 = dueDate + UBOT_AGENCY_CODE;
+  }
 
   const billYM = String(p.billYM || '').trim();
   if (!/^\d{4}$/.test(billYM)) throw new Error('帳單年月需為 4 位數字（民國 YYMM）');
@@ -87,7 +96,6 @@ function buildUbotBarcodes(p) {
   if (amountNum > 999999999) throw new Error('金額超過 9 位數上限');
   const amount = String(amountNum).padStart(9, '0');
 
-  const seg1 = dueDate + UBOT_AGENCY_CODE;
   const seg3Placeholder = billYM + '??' + amount;
   const checksum = calcChecksum(seg1, seg2, seg3Placeholder);
   const seg3 = billYM + checksum + amount;
@@ -96,19 +104,36 @@ function buildUbotBarcodes(p) {
 }
 
 /**
- * 依帳單年月推算預設代收期限（該期帳單月 + 3 個月的月底前，取當月 13 日為慣例值）。
- * 這只是預設值，實際請以帳單上的第一段為準。
+ * 依帳單年月推估代收期限的「月份」—— 僅供參考，不可當預設值直接使用。
+ *
+ * 觀察到的規律是帳單年月 + 4 個月（繳款截止日約為帳單月 +1，再 +3 個月代收期限）：
+ *   1505 → 1509（實例）、0806 → 0810、0807 → 0811、0808 → 0812
+ *
+ * 但「日」無法推算，實例中出現過 03、13、14 日，因期別與銀行作業而異。
+ * 代收期限錯誤會導致檢查碼錯誤、條碼失效，因此務必以帳單第一段條碼上的實際值為準。
+ *
  * @param {string} billYM 民國 YYMM
- * @returns {string} 民國 YYMMDD
+ * @returns {string} 民國 YYMM（僅月份，不含日）；格式錯誤時回傳空字串
  */
-function suggestDueDate(billYM) {
+function suggestDueMonth(billYM) {
   if (!/^\d{4}$/.test(billYM)) return '';
   let year = Number(billYM.slice(0, 2));
-  let month = Number(billYM.slice(2, 4)) + 3;
+  let month = Number(billYM.slice(2, 4)) + 4;
   while (month > 12) { month -= 12; year += 1; }
-  return String(year).padStart(2, '0') + String(month).padStart(2, '0') + '13';
+  return String(year).padStart(2, '0') + String(month).padStart(2, '0');
+}
+
+/**
+ * 從完整的第一段條碼（9碼）拆出代收期限。
+ * @param {string} seg1 例如 150903C72
+ * @returns {string} 代收期限 6 碼
+ */
+function parseSeg1(seg1) {
+  const s = String(seg1 || '').trim().toUpperCase();
+  if (!/^\d{6}[0-9A-Z]{3}$/.test(s)) throw new Error('第一段條碼需為 6 位數字 + 3 碼代收代號（例如 150903C72）');
+  return s.slice(0, 6);
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { charValue, calcChecksum, buildUbotBarcodes, suggestDueDate, UBOT_AGENCY_CODE };
+  module.exports = { charValue, calcChecksum, buildUbotBarcodes, suggestDueMonth, parseSeg1, UBOT_AGENCY_CODE };
 }

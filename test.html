@@ -80,12 +80,28 @@
   throws('代收期限非 6 碼應拋錯', () => buildUbotBarcodes({ custId: '1234567890', dueDate: '1410', billYM: '1407', amount: 100 }));
   throws('第二段非 16 碼應拋錯', () => buildUbotBarcodes({ seg2: 'ABC', dueDate: '141013', billYM: '1407', amount: 100 }));
 
-  // === 代收期限建議 ===
-  check('期限建議 1407 → +3 月', suggestDueDate('1407'), '141013');
-  check('期限建議 1411 → 跨年', suggestDueDate('1411'), '150213');
-  check('期限建議 1410 → 月份進位跨年', suggestDueDate('1410'), '150113');
-  check('期限建議 1412 → 跨年', suggestDueDate('1412'), '150313');
-  check('期限建議 格式錯誤回空字串', suggestDueDate('14'), '');
+  // === 檢查碼特殊值（餘數 0 與 10）===
+  // 合成案例，不含任何真實個資；涵蓋 A/B/X/Y 四個特殊字母
+  const SEG1 = '140101C72', SEG2 = '1234567890000000';
+  const special = { 61: 'AX', 51: 'AY', 60: 'BX', 50: 'BY', 21: 'A7', 90: 'B3' };
+  Object.entries(special).forEach(([amt, cs]) => {
+    check(`檢查碼特殊值 ${cs}（金額 ${amt}）`,
+      buildUbotBarcodes({ seg1: SEG1, seg2: SEG2, billYM: '1401', amount: Number(amt) }).checksum, cs);
+  });
+
+  // === 第一段直接指定 ===
+  check('第一段照抄時原樣沿用',
+    buildUbotBarcodes({ seg1: '150903C72', seg2: SEG2, billYM: '1505', amount: 771 }).seg1, '150903C72');
+  check('parseSeg1 取出代收期限', parseSeg1('150903C72'), '150903');
+  throws('parseSeg1 格式錯誤應拋錯', () => parseSeg1('15090'));
+  throws('第一段長度不對應拋錯',
+    () => buildUbotBarcodes({ seg1: '150903C7', seg2: SEG2, billYM: '1505', amount: 771 }));
+
+  // === 代收期限月份推估（僅參考，日期不可推算）===
+  check('期限月份推估 1505 → +4 月', suggestDueMonth('1505'), '1509');
+  check('期限月份推估 0808 → 0812', suggestDueMonth('0808'), '0812');
+  check('期限月份推估 1410 → 跨年', suggestDueMonth('1410'), '1502');
+  check('期限月份推估 格式錯誤回空字串', suggestDueMonth('14'), '');
 
   // === Code 39 ===
   throws('Code 39 遇不支援字元應拋錯', () => encodeCode39('abc@def'));
