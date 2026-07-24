@@ -1,0 +1,10 @@
+# 絕不提交任何個人資料或憑證
+profiles.json
+*.token
+*.pat
+.env
+.env.*
+secrets*
+
+.DS_Store
+node_modules/

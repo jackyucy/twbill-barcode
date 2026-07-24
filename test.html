@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>測試 — 聯邦繳費條碼產生器</title>
+<style>
+  body { font-family: -apple-system, "Noto Sans TC", sans-serif; max-width: 760px; margin: 30px auto; padding: 0 16px; line-height: 1.6; }
+  h1 { font-size: 1.2rem; }
+  #summary { padding: 12px; border-radius: 8px; font-weight: 600; margin-bottom: 16px; }
+  .ok { background: #dcfce7; color: #14532d; }
+  .bad { background: #fee2e2; color: #7f1d1d; }
+  li { font-family: ui-monospace, Menlo, monospace; font-size: .85rem; margin-bottom: 4px; }
+  li.p::before { content: "PASS  "; color: #15803d; font-weight: 700; }
+  li.f::before { content: "FAIL  "; color: #b91c1c; font-weight: 700; }
+  .sample { margin-top: 24px; padding-top: 16px; border-top: 1px solid #ddd; }
+  .sample svg { max-width: 100%; height: auto; }
+</style>
+</head>
+<body>
+<h1>測試結果</h1>
+<div id="summary"></div>
+<ul id="results"></ul>
+
+<div class="sample">
+  <h1>Code 39 實掃樣本</h1>
+  <p>請用手機條碼掃描 App 掃下面這張圖，掃出的文字必須是 <code id="sample-text"></code>，一字不差。</p>
+  <div id="sample"></div>
+</div>
+
+<script src="js/code39.js"></script>
+<script src="js/ubot.js"></script>
+<script>
+(function () {
+  const results = [];
+  function check(name, actual, expected) {
+    const pass = actual === expected;
+    results.push({ name, pass, detail: pass ? String(actual) : `得到 ${actual}，應為 ${expected}` });
+  }
+  function throws(name, fn) {
+    let threw = false;
+    try { fn(); } catch (e) { threw = true; }
+    results.push({ name, pass: threw, detail: threw ? '正確拋出錯誤' : '應該拋錯卻沒有' });
+  }
+
+  // === 黃金測項：符碼記憶原文範例 ===
+  check('檢查碼 — 原文官方範例',
+    calcChecksum('081213C72', 'EWDNACOM00000000', '0808??000020000'), '3Y');
+
+  check('第三段組裝 — 原文官方範例',
+    buildUbotBarcodes({ seg2: 'EWDNACOM00000000', dueDate: '081213', billYM: '0808', amount: 20000 }).seg3,
+    '08083Y000020000');
+
+  // === 字母轉數值表 ===
+  check('charValue A', charValue('A'), 1);
+  check('charValue I', charValue('I'), 9);
+  check('charValue J', charValue('J'), 1);
+  check('charValue R', charValue('R'), 9);
+  check('charValue S', charValue('S'), 2);
+  check('charValue Z', charValue('Z'), 9);
+  check('charValue C', charValue('C'), 3);
+  check('charValue W', charValue('W'), 6);
+  check('charValue 數字 7', charValue('7'), 7);
+
+  // === 組裝規則 ===
+  const r = buildUbotBarcodes({ custId: '1234567890', dueDate: '141013', billYM: '1407', amount: 5000 });
+  check('第一段 = 期限 + C72', r.seg1, '141013C72');
+  check('第二段 = 客戶編號 + 000000', r.seg2, '1234567890000000');
+  check('第三段長度 15', String(r.seg3.length), '15');
+  check('第三段年月前綴', r.seg3.slice(0, 4), '1407');
+  check('第三段金額右靠補零', r.seg3.slice(6), '000005000');
+  check('檢查碼可自我一致', r.seg3.slice(4, 6),
+    calcChecksum(r.seg1, r.seg2, '1407??000005000'));
+
+  // === 輸入驗證 ===
+  throws('金額 0 應拋錯', () => buildUbotBarcodes({ custId: '1234567890', dueDate: '141013', billYM: '1407', amount: 0 }));
+  throws('金額超過 9 位應拋錯', () => buildUbotBarcodes({ custId: '1234567890', dueDate: '141013', billYM: '1407', amount: 1000000000 }));
+  throws('客戶編號非 10 碼應拋錯', () => buildUbotBarcodes({ custId: '123', dueDate: '141013', billYM: '1407', amount: 100 }));
+  throws('帳單年月非 4 碼應拋錯', () => buildUbotBarcodes({ custId: '1234567890', dueDate: '141013', billYM: '14', amount: 100 }));
+  throws('代收期限非 6 碼應拋錯', () => buildUbotBarcodes({ custId: '1234567890', dueDate: '1410', billYM: '1407', amount: 100 }));
+  throws('第二段非 16 碼應拋錯', () => buildUbotBarcodes({ seg2: 'ABC', dueDate: '141013', billYM: '1407', amount: 100 }));
+
+  // === 代收期限建議 ===
+  check('期限建議 1407 → +3 月', suggestDueDate('1407'), '141013');
+  check('期限建議 1411 → 跨年', suggestDueDate('1411'), '150213');
+  check('期限建議 1410 → 月份進位跨年', suggestDueDate('1410'), '150113');
+  check('期限建議 1412 → 跨年', suggestDueDate('1412'), '150313');
+  check('期限建議 格式錯誤回空字串', suggestDueDate('14'), '');
+
+  // === Code 39 ===
+  throws('Code 39 遇不支援字元應拋錯', () => encodeCode39('abc@def'));
+  throws('Code 39 內容含 * 應拋錯', () => encodeCode39('12*34'));
+  check('Code 39 輸出為 SVG', encodeCode39('123').slice(0, 4), '<svg');
+
+  // 渲染
+  const ul = document.getElementById('results');
+  results.forEach(r => {
+    const li = document.createElement('li');
+    li.className = r.pass ? 'p' : 'f';
+    li.textContent = `${r.name} — ${r.detail}`;
+    ul.appendChild(li);
+  });
+  const failed = results.filter(r => !r.pass).length;
+  const s = document.getElementById('summary');
+  s.className = failed ? 'bad' : 'ok';
+  s.textContent = failed
+    ? `${failed} 項失敗 / 共 ${results.length} 項`
+    : `全部通過（${results.length} 項）`;
+
+  // 實掃樣本
+  const sampleText = '08083Y000020000';
+  document.getElementById('sample-text').textContent = sampleText;
+  document.getElementById('sample').innerHTML = encodeCode39(sampleText, { narrow: 3, height: 110 });
+})();
+</script>
+</body>
+</html>

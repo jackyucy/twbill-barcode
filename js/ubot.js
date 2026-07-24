@@ -1,0 +1,114 @@
+// 聯邦銀行信用卡帳單 —— 三段式繳費條碼組裝與檢查碼計算
+//
+// 三段結構：
+//   第一段 (9碼)：代收期限 6 碼（民國 YYMMDD）+ 代收代號 C72
+//   第二段 (16碼)：客戶編號 10 碼 + 000000
+//   第三段 (15碼)：帳單年月 4 碼（民國 YYMM）+ 檢查碼 2 碼 + 金額 9 碼
+//
+// 規格來源：https://www.fuma.me/2019/09/creditcard-barcode.html
+
+const UBOT_AGENCY_CODE = 'C72'; // 聯邦電子帳單固定代收代號
+
+/**
+ * 條碼字元轉數值（用於檢查碼計算）。
+ * 數字取本身；字母分三組循環：A-I → 1-9、J-R → 1-9、S-Z → 2-9
+ */
+function charValue(ch) {
+  if (ch >= '0' && ch <= '9') return Number(ch);
+  const code = ch.charCodeAt(0);
+  if (code >= 65 && code <= 73) return code - 64;  // A-I → 1-9
+  if (code >= 74 && code <= 82) return code - 73;  // J-R → 1-9
+  if (code >= 83 && code <= 90) return code - 81;  // S-Z → 2-9
+  throw new Error(`檢查碼計算不支援此字元：「${ch}」`);
+}
+
+/**
+ * 計算第三段的兩碼檢查碼。
+ * 三段各自以「自身位置」計奇偶（1-indexed），第三段的檢查碼位置本身不計入。
+ * @param {string} seg1 第一段（9碼）
+ * @param {string} seg2 第二段（16碼）
+ * @param {string} seg3 第三段，檢查碼那兩位請填佔位符（例如 "0808??000020000"）
+ * @returns {string} 兩碼檢查碼
+ */
+function calcChecksum(seg1, seg2, seg3) {
+  let oddSum = 0;
+  let evenSum = 0;
+
+  for (const seg of [seg1, seg2, seg3]) {
+    for (let i = 0; i < seg.length; i++) {
+      const ch = seg[i].toUpperCase();
+      if (ch === '?' || ch === '@' || ch === '$') continue; // 佔位符不計入
+      // i 為 0-based，故 i % 2 === 0 對應 1-indexed 的奇數位
+      if (i % 2 === 0) oddSum += charValue(ch);
+      else evenSum += charValue(ch);
+    }
+  }
+
+  const oddRem = oddSum % 11;
+  const evenRem = evenSum % 11;
+
+  // 奇數位：餘 0 → A，餘 10 → B，其餘填數字
+  const first = oddRem === 0 ? 'A' : oddRem === 10 ? 'B' : String(oddRem);
+  // 偶數位：餘 0 → X，餘 10 → Y，其餘填數字
+  const second = evenRem === 0 ? 'X' : evenRem === 10 ? 'Y' : String(evenRem);
+
+  return first + second;
+}
+
+/**
+ * 組出完整的三段條碼。
+ * @param {object} p
+ * @param {string} p.custId   客戶編號 10 碼（與 seg2 擇一）
+ * @param {string} p.seg2     直接指定第二段 16 碼（優先於 custId）
+ * @param {string} p.dueDate  代收期限 6 碼，民國 YYMMDD
+ * @param {string} p.billYM   帳單年月 4 碼，民國 YYMM
+ * @param {number|string} p.amount 金額（元，整數）
+ * @returns {{seg1: string, seg2: string, seg3: string, checksum: string}}
+ */
+function buildUbotBarcodes(p) {
+  const dueDate = String(p.dueDate || '').trim();
+  if (!/^\d{6}$/.test(dueDate)) throw new Error('代收期限需為 6 位數字（民國 YYMMDD）');
+
+  const billYM = String(p.billYM || '').trim();
+  if (!/^\d{4}$/.test(billYM)) throw new Error('帳單年月需為 4 位數字（民國 YYMM）');
+
+  let seg2;
+  if (p.seg2 && String(p.seg2).trim()) {
+    seg2 = String(p.seg2).trim().toUpperCase();
+    if (seg2.length !== 16) throw new Error('第二段條碼需為 16 碼');
+  } else {
+    const custId = String(p.custId || '').trim();
+    if (!/^\d{10}$/.test(custId)) throw new Error('客戶編號需為 10 位數字');
+    seg2 = custId + '000000';
+  }
+
+  const amountNum = Number(p.amount);
+  if (!Number.isInteger(amountNum) || amountNum <= 0) throw new Error('金額需為大於 0 的整數');
+  if (amountNum > 999999999) throw new Error('金額超過 9 位數上限');
+  const amount = String(amountNum).padStart(9, '0');
+
+  const seg1 = dueDate + UBOT_AGENCY_CODE;
+  const seg3Placeholder = billYM + '??' + amount;
+  const checksum = calcChecksum(seg1, seg2, seg3Placeholder);
+  const seg3 = billYM + checksum + amount;
+
+  return { seg1, seg2, seg3, checksum };
+}
+
+/**
+ * 依帳單年月推算預設代收期限（該期帳單月 + 3 個月的月底前，取當月 13 日為慣例值）。
+ * 這只是預設值，實際請以帳單上的第一段為準。
+ * @param {string} billYM 民國 YYMM
+ * @returns {string} 民國 YYMMDD
+ */
+function suggestDueDate(billYM) {
+  if (!/^\d{4}$/.test(billYM)) return '';
+  let year = Number(billYM.slice(0, 2));
+  let month = Number(billYM.slice(2, 4)) + 3;
+  while (month > 12) { month -= 12; year += 1; }
+  return String(year).padStart(2, '0') + String(month).padStart(2, '0') + '13';
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = { charValue, calcChecksum, buildUbotBarcodes, suggestDueDate, UBOT_AGENCY_CODE };
+}

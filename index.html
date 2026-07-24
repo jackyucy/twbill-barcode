@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>聯邦信用卡繳費條碼產生器</title>
+<style>
+  :root {
+    --bg: #f6f7f9;
+    --card: #fff;
+    --text: #1a1d21;
+    --muted: #6b7280;
+    --line: #e3e6ea;
+    --accent: #2563eb;
+    --danger: #c2410c;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #16181c; --card: #1f2227; --text: #e8eaed;
+      --muted: #9aa1ab; --line: #333840; --accent: #60a5fa; --danger: #fb923c;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 16px;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", sans-serif;
+    background: var(--bg); color: var(--text);
+    line-height: 1.6;
+  }
+  .wrap { max-width: 680px; margin: 0 auto; }
+  h1 { font-size: 1.3rem; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: .85rem; margin: 0 0 20px; }
+  .card {
+    background: var(--card); border: 1px solid var(--line);
+    border-radius: 12px; padding: 18px; margin-bottom: 16px;
+  }
+  label { display: block; font-size: .85rem; font-weight: 600; margin-bottom: 5px; }
+  .hint { font-weight: 400; color: var(--muted); font-size: .78rem; }
+  input[type=text], input[type=number] {
+    width: 100%; padding: 10px 12px; font-size: 1rem;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    border: 1px solid var(--line); border-radius: 8px;
+    background: var(--bg); color: var(--text);
+  }
+  input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .field { margin-bottom: 14px; }
+  .row { display: flex; gap: 12px; }
+  .row > .field { flex: 1; }
+  .toggle { display: flex; gap: 6px; margin-bottom: 14px; }
+  .toggle button {
+    flex: 1; padding: 8px; font-size: .85rem; cursor: pointer;
+    border: 1px solid var(--line); background: var(--bg); color: var(--muted);
+    border-radius: 8px; font-family: inherit;
+  }
+  .toggle button.on { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .btn {
+    padding: 10px 16px; font-size: .9rem; cursor: pointer; font-family: inherit;
+    border: 1px solid var(--line); background: var(--card); color: var(--text);
+    border-radius: 8px;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; }
+  .err {
+    color: var(--danger); font-size: .87rem; padding: 10px 12px;
+    border: 1px solid var(--danger); border-radius: 8px; margin-bottom: 14px;
+  }
+  .seg { margin-bottom: 22px; }
+  .seg-head {
+    display: flex; justify-content: space-between; align-items: baseline;
+    font-size: .8rem; color: var(--muted); margin-bottom: 6px;
+  }
+  .seg-code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 1rem; letter-spacing: 1px; word-break: break-all;
+  }
+  .bc { background: #fff; padding: 10px; border-radius: 8px; overflow-x: auto; }
+  .bc svg { display: block; max-width: 100%; height: auto; }
+  .note { font-size: .8rem; color: var(--muted); }
+  .note strong { color: var(--danger); }
+  @media print {
+    body { background: #fff; padding: 0; color: #000; }
+    .noprint { display: none !important; }
+    .card { border: none; padding: 0; box-shadow: none; }
+    .seg { page-break-inside: avoid; margin-bottom: 30px; }
+    .bc { padding: 0; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>聯邦信用卡繳費條碼產生器</h1>
+  <p class="sub">自訂金額產生三段式 Code 39 繳費條碼。所有計算都在你的瀏覽器完成，資料不會送出。</p>
+
+  <div class="card noprint">
+    <div class="toggle">
+      <button id="mode-cust" class="on" type="button">用客戶編號（10 碼）</button>
+      <button id="mode-seg2" type="button">直接貼第二段（16 碼）</button>
+    </div>
+
+    <div class="field" id="field-cust">
+      <label for="custId">客戶編號 <span class="hint">10 位數字</span></label>
+      <input type="text" id="custId" inputmode="numeric" maxlength="10" placeholder="1234567890" autocomplete="off">
+    </div>
+
+    <div class="field" id="field-seg2" hidden>
+      <label for="seg2">第二段條碼 <span class="hint">16 碼，可從電子帳單或全家補印帳單取得</span></label>
+      <input type="text" id="seg2" maxlength="16" placeholder="1234567890000000" autocomplete="off">
+    </div>
+
+    <div class="row">
+      <div class="field">
+        <label for="billYM">帳單年月 <span class="hint">民國 YYMM</span></label>
+        <input type="text" id="billYM" inputmode="numeric" maxlength="4" placeholder="1408" autocomplete="off">
+      </div>
+      <div class="field">
+        <label for="dueDate">代收期限 <span class="hint">民國 YYMMDD</span></label>
+        <input type="text" id="dueDate" inputmode="numeric" maxlength="6" placeholder="自動帶入" autocomplete="off">
+      </div>
+    </div>
+
+    <div class="field">
+      <label for="amount">繳費金額 <span class="hint">新台幣元，整數</span></label>
+      <input type="number" id="amount" min="1" step="1" placeholder="20000" autocomplete="off">
+    </div>
+
+    <div class="actions">
+      <button class="btn primary" id="gen" type="button">產生條碼</button>
+      <button class="btn" id="print" type="button">列印</button>
+      <button class="btn" id="clear" type="button">清除已存設定</button>
+    </div>
+    <p class="note" style="margin-bottom:0">客戶編號會存在這台裝置的瀏覽器裡（localStorage），方便下次直接用。</p>
+  </div>
+
+  <div id="error" class="err noprint" hidden></div>
+
+  <div class="card" id="result" hidden>
+    <div class="seg">
+      <div class="seg-head"><span>第一段（代收期限 + 代收代號）</span><span id="t1" class="seg-code"></span></div>
+      <div class="bc" id="b1"></div>
+    </div>
+    <div class="seg">
+      <div class="seg-head"><span>第二段（客戶編號）</span><span id="t2" class="seg-code"></span></div>
+      <div class="bc" id="b2"></div>
+    </div>
+    <div class="seg">
+      <div class="seg-head"><span>第三段（年月 + 檢查碼 + 金額）</span><span id="t3" class="seg-code"></span></div>
+      <div class="bc" id="b3"></div>
+    </div>
+    <p class="note">
+      掃描時請<strong>依序</strong>掃第一、二、三段，三段都要用本頁產生的。
+      每期請先拿真實帳單核對一次：同樣的金額，產出的第三段應與帳單上完全相同。
+    </p>
+  </div>
+
+</div>
+
+<script src="js/code39.js"></script>
+<script src="js/ubot.js"></script>
+<script>
+(function () {
+  const $ = id => document.getElementById(id);
+  const STORAGE_KEY = 'ubot-barcode-profile';
+  let mode = 'cust';
+
+  function setMode(m) {
+    mode = m;
+    $('mode-cust').classList.toggle('on', m === 'cust');
+    $('mode-seg2').classList.toggle('on', m === 'seg2');
+    $('field-cust').hidden = m !== 'cust';
+    $('field-seg2').hidden = m !== 'seg2';
+  }
+  $('mode-cust').onclick = () => setMode('cust');
+  $('mode-seg2').onclick = () => setMode('seg2');
+
+  // 帳單年月填好後，若代收期限還空著就自動建議一個
+  $('billYM').addEventListener('input', () => {
+    if (!$('dueDate').value.trim()) {
+      const s = suggestDueDate($('billYM').value.trim());
+      if (s) $('dueDate').placeholder = s + '（自動）';
+    }
+  });
+
+  function showError(msg) {
+    $('error').textContent = msg;
+    $('error').hidden = false;
+    $('result').hidden = true;
+  }
+
+  function generate() {
+    $('error').hidden = true;
+    try {
+      const billYM = $('billYM').value.trim();
+      const dueDate = $('dueDate').value.trim() || suggestDueDate(billYM);
+
+      const result = buildUbotBarcodes({
+        custId: mode === 'cust' ? $('custId').value.trim() : '',
+        seg2: mode === 'seg2' ? $('seg2').value.trim() : '',
+        dueDate,
+        billYM,
+        amount: $('amount').value.trim(),
+      });
+
+      $('t1').textContent = result.seg1;
+      $('t2').textContent = result.seg2;
+      $('t3').textContent = result.seg3;
+      $('b1').innerHTML = encodeCode39(result.seg1);
+      $('b2').innerHTML = encodeCode39(result.seg2);
+      $('b3').innerHTML = encodeCode39(result.seg3);
+      $('result').hidden = false;
+
+      save();
+    } catch (e) {
+      showError(e.message);
+    }
+  }
+
+  function save() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({
+        mode,
+        custId: $('custId').value.trim(),
+        seg2: $('seg2').value.trim(),
+        billYM: $('billYM').value.trim(),
+      }));
+    } catch (e) { /* 無痕模式等情況忽略 */ }
+  }
+
+  function load() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return;
+      const d = JSON.parse(raw);
+      if (d.custId) $('custId').value = d.custId;
+      if (d.seg2) $('seg2').value = d.seg2;
+      if (d.billYM) $('billYM').value = d.billYM;
+      if (d.mode) setMode(d.mode);
+    } catch (e) { /* 格式壞掉就當沒存過 */ }
+  }
+
+  $('gen').onclick = generate;
+  $('print').onclick = () => window.print();
+  $('clear').onclick = () => {
+    localStorage.removeItem(STORAGE_KEY);
+    ['custId', 'seg2', 'billYM', 'amount'].forEach(id => $(id).value = '');
+    $('result').hidden = true;
+    $('error').hidden = true;
+  };
+
+  // Enter 鍵直接產生
+  document.querySelectorAll('input').forEach(el => {
+    el.addEventListener('keydown', e => { if (e.key === 'Enter') generate(); });
+  });
+
+  load();
+})();
+</script>
+</body>
+</html>
