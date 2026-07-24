@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>台灣Pay TWQR 產生器</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #fff; --text: #1a1d21; --muted: #6b7280;
+    --line: #e3e6ea; --accent: #2563eb; --danger: #c2410c;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #16181c; --card: #1f2227; --text: #e8eaed;
+      --muted: #9aa1ab; --line: #333840; --accent: #60a5fa; --danger: #fb923c;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 16px;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.6;
+  }
+  .wrap { max-width: 680px; margin: 0 auto; }
+  h1 { font-size: 1.3rem; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: .85rem; margin: 0 0 12px; }
+  .navlink { font-size: .85rem; margin-bottom: 18px; }
+  .navlink a { color: var(--accent); }
+  .card {
+    background: var(--card); border: 1px solid var(--line);
+    border-radius: 12px; padding: 18px; margin-bottom: 16px;
+  }
+  label { display: block; font-size: .85rem; font-weight: 600; margin-bottom: 5px; }
+  .hint { font-weight: 400; color: var(--muted); font-size: .78rem; }
+  input, select {
+    width: 100%; padding: 10px 12px; font-size: 1rem;
+    border: 1px solid var(--line); border-radius: 8px;
+    background: var(--bg); color: var(--text); font-family: inherit;
+  }
+  input[type=text], input[type=number] { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .field { margin-bottom: 14px; }
+  .row { display: flex; gap: 12px; }
+  .row > .field { flex: 1; }
+  .toggle { display: flex; gap: 6px; margin-bottom: 16px; }
+  .toggle button {
+    flex: 1; padding: 9px; font-size: .9rem; cursor: pointer;
+    border: 1px solid var(--line); background: var(--bg); color: var(--muted);
+    border-radius: 8px; font-family: inherit;
+  }
+  .toggle button.on { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .btn {
+    padding: 10px 16px; font-size: .9rem; cursor: pointer; font-family: inherit;
+    border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 8px;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; }
+  .err {
+    color: var(--danger); font-size: .87rem; padding: 10px 12px;
+    border: 1px solid var(--danger); border-radius: 8px; margin-bottom: 14px;
+  }
+  .qr { text-align: center; background: #fff; padding: 16px; border-radius: 10px; }
+  .qr svg { max-width: 100%; height: auto; }
+  .uri {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: .78rem; word-break: break-all; color: var(--muted);
+    margin-top: 14px; padding: 10px; background: var(--bg); border-radius: 8px;
+  }
+  .note { font-size: .8rem; color: var(--muted); }
+  .note strong { color: var(--danger); }
+  @media print {
+    body { background: #fff; padding: 0; color: #000; }
+    .noprint { display: none !important; }
+    .card { border: none; padding: 0; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>台灣Pay TWQR 產生器</h1>
+  <p class="sub">產生轉帳與信用卡繳費用的 TWQR QR Code。計算全在瀏覽器完成，不儲存也不上傳任何資料。</p>
+  <p class="navlink noprint">→ <a href="index.html">聯邦信用卡繳費條碼產生器</a></p>
+
+  <div class="card noprint">
+    <div class="toggle">
+      <button id="tab-bill" class="on" type="button">繳費（信用卡帳單等）</button>
+      <button id="tab-transfer" type="button">轉帳</button>
+    </div>
+
+    <!-- 繳費 -->
+    <div id="pane-bill">
+      <div class="field">
+        <label for="biller">繳費項目</label>
+        <select id="biller"></select>
+      </div>
+      <div class="field">
+        <label for="billAcc">銷帳編號 <span class="hint" id="billHint"></span></label>
+        <input type="text" id="billAcc" maxlength="20" autocomplete="off" placeholder="1234567890123456">
+      </div>
+      <div class="field">
+        <label for="billAmt">金額 <span class="hint">新台幣元，整數</span></label>
+        <input type="number" id="billAmt" min="1" step="1" autocomplete="off" placeholder="1000">
+      </div>
+    </div>
+
+    <!-- 轉帳 -->
+    <div id="pane-transfer" hidden>
+      <div class="field">
+        <label for="bank">收款銀行</label>
+        <select id="bank"></select>
+      </div>
+      <div class="field">
+        <label for="trAcc">收款帳號 <span class="hint">1–16 位數字，會自動補零至 16 碼</span></label>
+        <input type="text" id="trAcc" maxlength="16" inputmode="numeric" autocomplete="off" placeholder="12345678901234">
+      </div>
+      <div class="row">
+        <div class="field">
+          <label for="trAmt">金額 <span class="hint">可留空</span></label>
+          <input type="number" id="trAmt" min="1" step="1" autocomplete="off" placeholder="留空由對方填">
+        </div>
+        <div class="field">
+          <label for="trMemo">備註 <span class="hint">上限 19 字</span></label>
+          <input type="text" id="trMemo" maxlength="19" autocomplete="off" placeholder="貨款">
+        </div>
+      </div>
+    </div>
+
+    <div class="actions">
+      <button class="btn primary" id="gen" type="button">產生 QR Code</button>
+      <button class="btn" id="print" type="button">列印</button>
+      <button class="btn" id="clear" type="button">清空欄位</button>
+    </div>
+    <p class="note" style="margin-bottom:0">本頁<strong>不儲存任何資料</strong>，關閉或重新整理後即清空。</p>
+  </div>
+
+  <div id="error" class="err noprint" hidden></div>
+
+  <div class="card" id="result" hidden>
+    <div class="qr" id="qr"></div>
+    <div class="uri" id="uri"></div>
+    <p class="note" style="margin-bottom:0">
+      用台灣Pay、各銀行 App 或支援 TWQR 的行動支付掃描。
+      <strong>付款前請務必核對 App 上顯示的收款對象與金額。</strong>
+    </p>
+  </div>
+
+</div>
+
+<script src="js/vendor/qrcodegen.js"></script>
+<script src="js/banks.js"></script>
+<script src="js/twqr.js"></script>
+<script>
+(function () {
+  const $ = id => document.getElementById(id);
+  let mode = 'bill';
+
+  // 建立繳費項目選單
+  TWQR_BILLERS.forEach(b => {
+    const o = document.createElement('option');
+    o.value = b.code;
+    o.textContent = b.label;
+    $('biller').appendChild(o);
+  });
+  function syncHint() {
+    const b = TWQR_BILLERS.find(x => x.code === $('biller').value);
+    $('billHint').textContent = b ? b.hint : '';
+  }
+  $('biller').addEventListener('change', syncHint);
+  syncHint();
+
+  // 建立銀行選單（代碼 + 名稱）
+  Object.keys(TW_BANKS).sort().forEach(code => {
+    const o = document.createElement('option');
+    o.value = code;
+    o.textContent = code + ' ' + TW_BANKS[code];
+    $('bank').appendChild(o);
+  });
+  $('bank').value = '008';
+
+  function setMode(m) {
+    mode = m;
+    $('tab-bill').classList.toggle('on', m === 'bill');
+    $('tab-transfer').classList.toggle('on', m === 'transfer');
+    $('pane-bill').hidden = m !== 'bill';
+    $('pane-transfer').hidden = m !== 'transfer';
+    $('result').hidden = true;
+    $('error').hidden = true;
+  }
+  $('tab-bill').onclick = () => setMode('bill');
+  $('tab-transfer').onclick = () => setMode('transfer');
+
+  function generate() {
+    $('error').hidden = true;
+    try {
+      const uri = mode === 'bill'
+        ? buildBillUri({
+            billerCode: $('biller').value,
+            account: $('billAcc').value,
+            amount: $('billAmt').value,
+          })
+        : buildTransferUri({
+            bankCode: $('bank').value,
+            account: $('trAcc').value,
+            amount: $('trAmt').value,
+            memo: $('trMemo').value,
+          });
+
+      $('qr').innerHTML = qrToSvg(uri, { scale: 6, border: 4 });
+      $('uri').textContent = uri;
+      $('result').hidden = false;
+    } catch (e) {
+      $('error').textContent = e.message;
+      $('error').hidden = false;
+      $('result').hidden = true;
+    }
+  }
+
+  $('gen').onclick = generate;
+  $('print').onclick = () => window.print();
+  $('clear').onclick = () => {
+    ['billAcc', 'billAmt', 'trAcc', 'trAmt', 'trMemo'].forEach(id => $(id).value = '');
+    $('result').hidden = true;
+    $('error').hidden = true;
+  };
+
+  document.querySelectorAll('input').forEach(el => {
+    el.addEventListener('keydown', e => { if (e.key === 'Enter') generate(); });
+  });
+})();
+</script>
+</body>
+</html>

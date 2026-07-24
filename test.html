@@ -28,8 +28,20 @@
   <div id="sample"></div>
 </div>
 
+<div class="sample">
+  <h1>TWQR 實掃樣本</h1>
+  <p>用一般 QR 掃描 App（不是銀行 App）掃描下圖，掃出的文字必須與下方字串完全相同：</p>
+  <p><code id="qrsample-text" style="word-break:break-all"></code></p>
+  <div id="qrsample"></div>
+  <p style="color:#b91c1c"><strong>注意：</strong>這是格式驗證用的假帳號（台灣銀行 <code>0000000012345678</code>）。
+  請用一般掃描 App 檢視文字內容即可，<strong>不要在銀行 App 內確認付款</strong>。</p>
+</div>
+
 <script src="js/code39.js"></script>
 <script src="js/ubot.js"></script>
+<script src="js/vendor/qrcodegen.js"></script>
+<script src="js/banks.js"></script>
+<script src="js/twqr.js"></script>
 <script>
 (function () {
   const results = [];
@@ -121,6 +133,44 @@
   check('期限月份推估 1410 → 跨年', suggestDueMonth('1410'), '1502');
   check('期限月份推估 格式錯誤回空字串', suggestDueMonth('14'), '');
 
+  // === TWQR 轉帳（158/02）===
+  check('TWQR 轉帳 基本',
+    buildTransferUri({ bankCode: '004', account: '12345678' }),
+    'TWQRP://004NTTransfer/158/02/V1?D6=0000000012345678&D5=004&D10=901');
+  check('TWQR 轉帳 含金額（元 × 100）',
+    buildTransferUri({ bankCode: '004', account: '12345678', amount: 100 }),
+    'TWQRP://004NTTransfer/158/02/V1?D6=0000000012345678&D5=004&D1=10000&D10=901');
+  check('TWQR 轉帳 含備註',
+    buildTransferUri({ bankCode: '008', account: '123', amount: 50, memo: '測試' }),
+    'TWQRP://008NTTransfer/158/02/V1?D6=0000000000000123&D5=008&D1=5000&D9=測試&D10=901');
+  check('TWQR 轉帳 帳號補零至 16 碼',
+    buildTransferUri({ bankCode: '004', account: '1' }).match(/D6=(\d+)/)[1], '0000000000000001');
+  check('TWQR 轉帳 備註截斷至 19 字',
+    String(buildTransferUri({ bankCode: '004', account: '1', memo: '一二三四五六七八九十一二三四五六七八九十' }).match(/D9=([^&]+)/)[1].length), '19');
+  throws('TWQR 銀行代碼非 3 碼應拋錯', () => buildTransferUri({ bankCode: '04', account: '1' }));
+  throws('TWQR 帳號超過 16 碼應拋錯', () => buildTransferUri({ bankCode: '004', account: '12345678901234567' }));
+  throws('TWQR 金額超上限應拋錯', () => buildTransferUri({ bankCode: '004', account: '1', amount: 10000000 }));
+  throws('TWQR 金額非整數應拋錯', () => buildTransferUri({ bankCode: '004', account: '1', amount: 1.5 }));
+
+  // === TWQR 繳費（158/03）===
+  check('TWQR 華南信用卡費',
+    buildBillUri({ billerCode: '008A', account: '1234567890123456', amount: 1000 }),
+    'TWQRP://華南銀行信用卡費/158/03/V1?D3=Ac98MPe0FDlt&D11=00,0080081000005803000100012800058003&D15=000&D1=100000&D7=1234567890123456');
+  check('TWQR 樂天（走華南通路）',
+    buildBillUri({ billerCode: '008B', account: '9519123456789012', amount: 500 }),
+    'TWQRP://華南銀行信用卡費/158/03/V1?D3=Ac98MPe0FDlt&D11=00,0080081000005803000100012800058003&D15=000&D1=50000&D7=9519123456789012');
+  check('TWQR 永豐包成自家網址',
+    buildBillUri({ billerCode: '807B', account: '123456', amount: 100 })
+      .startsWith('https://paybill.sinopac.com/CreditCard/BarcodeQueryBill/123456?TWQRP') ? '是' : '否', '是');
+  check('TWQR 自來水包成自家網址',
+    buildBillUri({ billerCode: '0061', account: '123456', amount: 100 })
+      .startsWith('https://www.water.gov.tw/member_mobilesearch_act.aspx?TWQRP') ? '是' : '否', '是');
+  throws('TWQR 機構不存在應拋錯', () => buildBillUri({ billerCode: '999Z', account: '1', amount: 1 }));
+  throws('TWQR 繳費金額必填', () => buildBillUri({ billerCode: '008A', account: '1' }));
+  check('TWQR 機構清單筆數', String(TWQR_BILLERS.length), '16');
+  check('銀行代碼表筆數', String(Object.keys(TW_BANKS).length), '266');
+  check('TWQR 輸出為 SVG', qrToSvg('TEST').slice(0, 4), '<svg');
+
   // === Code 39 ===
   throws('Code 39 遇不支援字元應拋錯', () => encodeCode39('abc@def'));
   throws('Code 39 內容含 * 應拋錯', () => encodeCode39('12*34'));
@@ -145,6 +195,11 @@
   const sampleText = '08083Y000020000';
   document.getElementById('sample-text').textContent = sampleText;
   document.getElementById('sample').innerHTML = encodeCode39(sampleText, { narrow: 3, height: 110 });
+
+  // TWQR 實掃樣本（假帳號，僅供格式驗證）
+  const qrText = buildTransferUri({ bankCode: '004', account: '12345678', amount: 1, memo: '測試' });
+  document.getElementById('qrsample-text').textContent = qrText;
+  document.getElementById('qrsample').innerHTML = qrToSvg(qrText, { scale: 5, border: 4 });
 })();
 </script>
 </body>
