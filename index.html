@@ -109,9 +109,14 @@
     </div>
 
     <div class="field">
-      <label for="seg1">第一段條碼 <span class="hint">9 碼，請照抄帳單上的第一段</span></label>
+      <label for="closing">帳單結帳日 <span class="hint">帳單上印的結帳日，用來推算代收期限</span></label>
+      <input type="date" id="closing" autocomplete="off">
+      <p class="note" id="derived" style="margin:6px 0 0"></p>
+    </div>
+
+    <div class="field">
+      <label for="seg1">第一段條碼 <span class="hint">9 碼；填了結帳日會自動帶入，也可直接照抄帳單</span></label>
       <input type="text" id="seg1" maxlength="9" placeholder="150903C72" autocomplete="off">
-      <p class="note" style="margin:6px 0 0">代收期限的日期無法推算（實例出現過 03、13、14 日），<strong>填錯會讓檢查碼算錯、條碼失效</strong>，務必照抄。</p>
     </div>
 
     <div class="row">
@@ -174,10 +179,19 @@
   $('mode-cust').onclick = () => setMode('cust');
   $('mode-seg2').onclick = () => setMode('seg2');
 
-  // 帳單年月填好後，提示代收期限大約落在哪個月（僅供對照，日期仍須照抄）
-  $('billYM').addEventListener('input', () => {
-    const m = suggestDueMonth($('billYM').value.trim());
-    $('seg1').placeholder = m ? m + 'DD C72（月份僅供參考）' : '150903C72';
+  // 結帳日 → 推算代收期限，自動帶入第一段
+  $('closing').addEventListener('change', () => {
+    const v = $('closing').value;
+    if (!v) { $('derived').textContent = ''; return; }
+    try {
+      const d = deriveDueDate(v);
+      $('seg1').value = d.dueDate + 'C72';
+      $('derived').innerHTML = d.warning
+        ? `<strong>${d.warning}</strong>`
+        : `繳款截止日 ${d.payDeadline} ，代收期限 ${d.dueDate} → 第一段 ${d.dueDate}C72。<br>推算值僅供參考，<strong>請與帳單上的第一段核對</strong>。`;
+    } catch (e) {
+      $('derived').textContent = e.message;
+    }
   });
 
   function showError(msg) {
@@ -218,6 +232,7 @@
         custId: $('custId').value.trim(),
         seg2: $('seg2').value.trim(),
         seg1: $('seg1').value.trim(),
+        closing: $('closing').value,
         billYM: $('billYM').value.trim(),
       }));
     } catch (e) { /* 無痕模式等情況忽略 */ }
@@ -231,6 +246,7 @@
       if (d.custId) $('custId').value = d.custId;
       if (d.seg2) $('seg2').value = d.seg2;
       if (d.seg1) $('seg1').value = d.seg1;
+      if (d.closing) $('closing').value = d.closing;
       if (d.billYM) $('billYM').value = d.billYM;
       if (d.mode) setMode(d.mode);
     } catch (e) { /* 格式壞掉就當沒存過 */ }
@@ -240,7 +256,8 @@
   $('print').onclick = () => window.print();
   $('clear').onclick = () => {
     localStorage.removeItem(STORAGE_KEY);
-    ['custId', 'seg2', 'seg1', 'billYM', 'amount'].forEach(id => $(id).value = '');
+    ['custId', 'seg2', 'seg1', 'closing', 'billYM', 'amount'].forEach(id => $(id).value = '');
+    $('derived').textContent = '';
     $('result').hidden = true;
     $('error').hidden = true;
   };

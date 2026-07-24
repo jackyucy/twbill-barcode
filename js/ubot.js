@@ -124,6 +124,55 @@ function suggestDueMonth(billYM) {
 }
 
 /**
+ * 由帳單結帳日推算代收期限（第一段條碼的前 6 碼）。
+ *
+ * 規則：結帳日 + 15 天 = 繳款截止日；繳款截止日的月份 + 3 = 超商代收截止日（日不變）。
+ *
+ * 已用四組實例驗證（前三組出自公開文章，結帳日均為 29 日）：
+ *   2026/05/19 → 繳款 06/03 → 150903
+ *   2019/06/29 → 繳款 07/14 → 081014
+ *   2019/07/29 → 繳款 08/13 → 081113
+ *   2019/08/29 → 繳款 09/13 → 081213
+ * 同一個結帳日推出三個不同的日（14/13/13），差異來自各月天數，佐證規則成立。
+ *
+ * @param {string} closingDate 帳單結帳日，西元 YYYY-MM-DD
+ * @returns {{dueDate: string, payDeadline: string, warning: string}}
+ *          dueDate 為民國 YYMMDD；warning 非空時表示推算落在不存在的日期，請改照抄帳單
+ */
+function deriveDueDate(closingDate) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(closingDate || '').trim());
+  if (!m) throw new Error('結帳日格式需為 YYYY-MM-DD');
+  const [, ys, ms, ds] = m;
+  const y = Number(ys), mo = Number(ms), d = Number(ds);
+
+  const close = new Date(Date.UTC(y, mo - 1, d));
+  if (close.getUTCMonth() !== mo - 1 || close.getUTCDate() !== d) throw new Error('結帳日不是有效日期');
+
+  // 結帳日 + 15 天 = 繳款截止日
+  close.setUTCDate(close.getUTCDate() + 15);
+  const payY = close.getUTCFullYear(), payM = close.getUTCMonth() + 1, payD = close.getUTCDate();
+
+  // 繳款截止日的月份 + 3 = 代收截止日（日不變）
+  let dueM = payM + 3, dueY = payY;
+  if (dueM > 12) { dueM -= 12; dueY += 1; }
+
+  // 檢查該日在目標月份是否存在（例如 11/30 + 3 個月 = 2/30 並不存在）
+  const daysInMonth = new Date(Date.UTC(dueY, dueM, 0)).getUTCDate();
+  const warning = payD > daysInMonth
+    ? `推算出的 ${dueY}/${dueM}/${payD} 不存在（該月僅 ${daysInMonth} 天），銀行實際如何處理未知，請改照抄帳單第一段`
+    : '';
+
+  const rocYY = String(dueY - 1911).padStart(3, '0').slice(-2);
+  const pad = n => String(n).padStart(2, '0');
+
+  return {
+    dueDate: rocYY + pad(dueM) + pad(payD),
+    payDeadline: `${payY}-${pad(payM)}-${pad(payD)}`,
+    warning,
+  };
+}
+
+/**
  * 從完整的第一段條碼（9碼）拆出代收期限。
  * @param {string} seg1 例如 150903C72
  * @returns {string} 代收期限 6 碼
@@ -135,5 +184,5 @@ function parseSeg1(seg1) {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { charValue, calcChecksum, buildUbotBarcodes, suggestDueMonth, parseSeg1, UBOT_AGENCY_CODE };
+  module.exports = { charValue, calcChecksum, buildUbotBarcodes, suggestDueMonth, deriveDueDate, parseSeg1, UBOT_AGENCY_CODE };
 }

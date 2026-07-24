@@ -97,6 +97,20 @@
   throws('第一段長度不對應拋錯',
     () => buildUbotBarcodes({ seg1: '150903C7', seg2: SEG2, billYM: '1505', amount: 771 }));
 
+  // === 由結帳日推算代收期限 ===
+  // 結帳日 +15 天 = 繳款截止日，月份再 +3 = 代收截止日
+  check('推算 2026/05/19（真實帳單）', deriveDueDate('2026-05-19').dueDate, '150903');
+  check('推算 2019/06/29（文章 6月）', deriveDueDate('2019-06-29').dueDate, '081014');
+  check('推算 2019/07/29（文章 7月）', deriveDueDate('2019-07-29').dueDate, '081113');
+  check('推算 2019/08/29（文章 8月）', deriveDueDate('2019-08-29').dueDate, '081213');
+  check('推算 繳款截止日', deriveDueDate('2026-05-19').payDeadline, '2026-06-03');
+  check('推算 跨年（10月結帳）', deriveDueDate('2026-10-20').dueDate, '160204');
+  check('推算 合法日期無警告', deriveDueDate('2026-05-19').warning, '');
+  check('推算 落在不存在日期時給警告',
+    deriveDueDate('2025-11-15').warning === '' ? '無警告' : '有警告', '有警告');
+  throws('結帳日格式錯誤應拋錯', () => deriveDueDate('2026/05/19'));
+  throws('結帳日非有效日期應拋錯', () => deriveDueDate('2026-02-30'));
+
   // === 代收期限月份推估（僅參考，日期不可推算）===
   check('期限月份推估 1505 → +4 月', suggestDueMonth('1505'), '1509');
   check('期限月份推估 0808 → 0812', suggestDueMonth('0808'), '0812');
